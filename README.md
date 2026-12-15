@@ -88,92 +88,100 @@ Every day:
 
 ## Overview
 
-Building OpenCV from source across multiple platforms is complex and error-prone (image codec dev packages, build toolchain). **csopencvcpu** defines a declarative build and packaging recipe in Python using the `csorchestrator` framework:
+**csopencvcpu** builds OpenCV 5 with the modules of opencv_contrib, for the CPU, on Linux, macOS and Windows, and
+releases it as a binary package, `opencv`. The recipe, [`csopencvcpu_project.py`](csopencvcpu_project.py), is written with
+csorchestrator 1.0; the GitHub workflow ([`.github/workflows/csopencvcpu.yml`](.github/workflows/csopencvcpu.yml)) is
+generated from it.
 
-- The build pipeline, dependencies, and installation steps are defined in Python code.
-- Cross-platform CI workflows (e.g. [`.github/workflows/csopencvcpu.yml`](.github/workflows/csopencvcpu.yml)) are automatically generated.
-- Build artifacts, manifests, and release archives (`.tar.gz` bundles) are assembled consistently across environments.
+```bash
+csorchestrator --recipe csopencvcpu_project.py describe         # what each step does
+csorchestrator --recipe csopencvcpu_project.py generate github  # the workflow, after a change of the recipe
+```
+
+> [!IMPORTANT]
+> Do not build OpenCV on your machine (`csorchestrator --recipe csopencvcpu_project.py run`): it takes hours and a lot of
+> disk. The tests (`pytest`), the generation of the workflow and a configure alone (below) are enough to check a change; the
+> builds run on GitHub.
+
+### Configure alone
+
+A profile of this machine, in `cs-workspace.local.toml` (not committed), stops before the build:
+
+```toml
+[profiles.configure]
+description = "the checkouts, eigen3, and OpenCV configured"
+select = [
+  { tag = "checkout" },
+  { step = "provide" },
+  { step = "build/opencv", actions = ["configure"] },
+]
+```
+
+`csorchestrator --recipe csopencvcpu_project.py run -p configure --variant gcc`: OpenCV's summary says the modules and the
+libraries it found. Without all of `BUILD_PACKAGES` installed, it finds less than GitHub's builds do.
 
 ---
 
 ## Architecture & Build Pipeline
 
-The core build recipe is defined in [`csopencvcpu_project.py`](csopencvcpu_project.py) and executed across the csorchestrator default execution matrix (`populate_default_matrix=True`).
+### Sources
 
-### Version Alignment
+The cscosine forks [opencv](https://github.com/cscosine/opencv) and
+[opencv_contrib](https://github.com/cscosine/opencv_contrib), same layout and same tags: the upstream release, the commits
+common to the CPU and the CUDA builds, then the CPU setup (opencv's `cscosine/README.md`). What is built and how (modules,
+options, csCMake presets) is in the fork of opencv, `csCMakeProjectSetup.json`. opencv_contrib has no build of its own:
+opencv's reads its sources.
 
-The project version (`5.1.0`, tracking the OpenCV release being built) is defined in [`csopencvcpu_project.py`](csopencvcpu_project.py) (`OPENCV_VERSION`) and mirrored in [`pyproject.toml`](pyproject.toml) — keep the two aligned when bumping the version.
+### Version
 
-Release tags follow the tag of the OpenCV fork they ship: `v<OpenCV version>-cpu.<n>` (e.g. `v5.1.0-cpu.5`, built from
-the forks' `v5.1.0-cpu.5`; a rebuild on new providers gets the next fork tag), release candidates `v5.1.0-cpu.5-rc<n>`.
-The project version stays the OpenCV version (`5.1.0`), the one consumers pin (`project_version`). The forks:
-`cscosine/opencv` and `cscosine/opencv_contrib`, the same layout and tags, branch `cpu` (opencv's `cscosine/README.md`).
+`OPENCV` in [`csopencvcpu_project.py`](csopencvcpu_project.py) is the version of OpenCV (the same in
+[`pyproject.toml`](pyproject.toml)) and of the package `opencv`; `VERSION` is the release's, `<OpenCV>-cpu.<n>`, with `n` our
+build level: a rebuild of the same OpenCV (a change of the forks, new providers) is the next `n`. The two forks are tagged
+`v<VERSION>` too, on the commits built.
 
-### Execution Phases
+Pushing the tag `v<VERSION>-rc1` builds every variant and publishes a pre-release; `v<VERSION>`, on the same commit, builds
+nothing and publishes the files of the last candidate as the final release.
 
-1. **Repos Update**:
-   - Downloads the csCMake release package pinned in [`csopencvcpu_project.py`](csopencvcpu_project.py) (`cscmake_version`, e.g. `1.0.0-rc8`) and unpacks it into `_csw/csCMake`, where the presets of the OpenCV fork find it (sibling layout).
-   - Shallow clones (`depth=1`) of `cscosine/opencv` and `cscosine/opencv_contrib` at the tags configured in [`csopencvcpu_project.py`](csopencvcpu_project.py) (both `v5.1.0-cpu.5`, the CPU variant of the forks).
-2. **Install Build Dependencies (csopencvcpu)**:
-   - All environment-replication steps: Microsoft fonts EULA pre-accept, libunwind removal (Ubuntu 22.04), apt dev packages, numpy (Windows).
-   - Precompiled `eigen3` downloaded from the [third_party_base_libs](https://github.com/cscosine/third_party_base_libs) provider (`ManifestGithub` + `StepGetPrecompiledLibGithub`).
-   - Defined in [`csopencvcpu_config.py`](csopencvcpu_config.py) (`install_build_dependencies()`), so that consumers of the precompiled archives can replicate the exact same toolchain and dependencies.
-   - **All steps are idempotent**: presence is checked first (e.g. `dpkg -s`), so already-installed components are skipped.
-3. **Configure-Build-Test-Install**:
-   - Runs the csCMake CMake workflow presets on `_csw/opencv` for config `DEBUG_RELEASE` (single-config generators run debug+release, multi-config run debug-release).
-   - On Windows, runs under PowerShell with a PATH sanitization prefix that removes MinGW/Strawberry entries conflicting with MSVC.
-4. **Create and Upload Artifacts**:
-   - Extracts package versions from the installed CMake config packages, creates `.tar.gz` archives, and uploads them as CI artifacts (released on tags).
+### What a run does
 
-### Build Matrix
+1. **System packages** (Ubuntu): `BUILD_PACKAGES` and the run-time ones. A local run stops here with the command to install
+   what is missing; a runner installs it.
+2. **Checkout** of csCMake and the two forks in `<workspace>/src`; **eigen3** from the release of
+   [third_party_base_libs](https://github.com/cscosine/third_party_base_libs).
+3. **Build** of opencv with csCMake's presets, debug and release, installed in `<workspace>/install/<variant>/opencv`.
+4. **Release**: the package of each variant, then the manifest of all.
 
-The csorchestrator default execution matrix (`get_supported_context_os_architecture_list()`):
+The workspace is `_csw/`, locally and on GitHub.
 
-| OS      | Arch        | Compiler            | Generator                    |
-|---------|-------------|---------------------|------------------------------|
-| Linux   | x64         | GCC / CLANG         | Ninja Multi-Config (multi)   |
-| Linux   | arm64       | GCC / CLANG         | Ninja (single-config)        |
-| Windows | x64         | MSVC / MSVC_CLANG   | VS 2022 / VS 2026 (multi)    |
-| macOS 15 / 26 | arm64 | Apple Clang       | Ninja Multi-Config, Xcode (multi) |
+### Build matrix
 
-Ubuntu 22.04 / 24.04 / 26.04 for Linux; 20 variants, the same as every other project: a consumer gets the archive of its own variant, no mapping.
+csCMake's default variants, as every cscosine project: a consumer takes the archive of its own variant.
 
-If a restricted matrix is ever needed, reintroduce `utils/build_matrix.py` with a `populate_build_matrix()` function and wire it in `csopencvcpu_project.py` via `populate_default_matrix=False` + `create_default_execution_matrix()`.
+| OS | Architecture | Compiler | Generator |
+|---|---|---|---|
+| Ubuntu 22.04, 24.04, 26.04 | `x64` | GCC, Clang | Ninja Multi-Config |
+| Ubuntu 22.04, 24.04, 26.04 | `arm64` | GCC, Clang | Ninja |
+| Windows 10 | `x64` | MSVC, clang-cl | Visual Studio 2022, 2026 |
+| macOS 15, 26 | `arm64` | Apple Clang | Ninja Multi-Config, Xcode |
 
 ---
 
 ## Consuming csopencvcpu
 
-[`csopencvcpu_config.py`](csopencvcpu_config.py) is the canonical configuration shipped inside every release bundle (`additional_files_list`). Consuming projects import it from their `dependencies/` folder through the csorchestrator manifest mechanism (same pattern as `csqt6_config.py` / `third_party_base_libs_config.py`).
+In the recipe of the project, with csorchestrator 1.0:
 
-> [!IMPORTANT]
-> `csopencvcpu_config.py` is intentionally **self-contained**: it imports only csorchestrator and the standard library, never project-local modules such as `utils.*`. The release bundle preserves relative paths, but consumers import the module from their own tree, so project-local imports would not resolve there.
-
-When consumed, `auto_install_csorchestrator_managed_libraries()`:
-
-1. adds `install_build_dependencies()` steps to the consumer pipeline (apt environment replication);
-2. adds the steps to download the precompiled OpenCV archives, the archive of the consumer variant (every variant is built, no mapping).
-
----
-
-## Project Layout
-
-```
-csopencvcpu/
-├── csopencvcpu_project.py     # Core pipeline definition and phases
-├── csopencvcpu_config.py      # Canonical config: deps + env install (included in release)
-├── tests/
-│   └── csopencvcpu/           # Unit tests of the config
-└── .github/workflows/
-    └── csopencvcpu.yml         # [Autogenerated] GitHub Actions CI workflow (emitted by csopencvcpu_project.py)
+```python
+cv = p.provider("csopencvcpu", version="5.1.0-cpu.7")
+p.repo("myLibrary", ref="main").build(...).depends_on(cv["opencv"])
 ```
 
-## Local Execution Policy (Build Guard)
-
-**Do NOT run full local builds** of OpenCV (executing all phases of `./csopencvcpu_project.py`): compiling OpenCV requires significant disk space and long build times. Only run unit tests (`pytest`) or workflow re-generation when checking local configuration logic.
+On Ubuntu OpenCV uses libraries of the system (FFmpeg, GStreamer, GTK 3, TBB, the image formats). Those it loads
+(`RUNTIME_PACKAGES`, `RUNTIME_PACKAGES_OF` per Ubuntu) are in the manifest of the release, and csorchestrator installs them
+for the projects that take `opencv`; the `-dev` packages are for the build of OpenCV only. With a new OpenCV or a new Ubuntu,
+compare the two lists with what the libraries need: `readelf -d lib/*.so | grep NEEDED`.
 
 ---
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+The scripts of this repository are licensed under the [MIT License](LICENSE). OpenCV keeps its own (Apache-2.0).
