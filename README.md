@@ -9,7 +9,7 @@ Automated cross-platform build system and CI pipeline recipe for **OpenCV (CPU-o
 <!-- cs-template:begin (this block is owned by cs-project-template: do not edit; the rest of the file is the project's) -->
 ## Getting started
 
-Requires Python 3.11 or newer and Git.
+Requires Python 3.11 or newer, Git and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
 ./setup.sh                    # Windows: .\setup.ps1
@@ -17,27 +17,32 @@ source .venv/bin/activate     # Windows: .\.venv\Scripts\Activate.ps1
 ```
 
 `setup.sh` creates `.venv`, installs the project with its development tools and csorchestrator, and installs the
-pre-commit hooks.
+pre-commit hooks. It installs with uv, which is faster than pip and keeps each package once on the disk for all the
+projects. Without uv: `./setup.sh --pip` (Windows: `.\setup.ps1 -Pip`).
 
-csorchestrator: `setup.sh` installs the pinned version (v0.1.4). Another one:
+csorchestrator, with its GUI and TUI: `setup.sh` installs the pinned version (next). Another one:
 `./setup.sh --csorchestrator=<tag or branch>`; a local clone, editable: `./setup.sh --csorchestrator=../csorchestrator`
 (Windows: `.\setup.ps1 -CsOrchestrator <...>`).
 
-Run the recipe locally, regenerate the GitHub workflow after changing it:
+The recipe, `csopencvcpu_project.py`, says what is built and released. It runs here, and the GitHub workflow is
+generated from it (a pre-commit hook does it at every commit):
 
 ```bash
-python csopencvcpu_project.py
-python csopencvcpu_project.py generate-github-workflow
+csorchestrator --recipe csopencvcpu_project.py describe         # its steps and profiles
+csorchestrator --recipe csopencvcpu_project.py run              # the variants of this machine (--variant gcc: one compiler)
+csorchestrator --recipe csopencvcpu_project.py gui              # the same from a window (tui: in the terminal)
+csorchestrator --recipe csopencvcpu_project.py generate github  # the workflow, after a change of the recipe
 ```
+
+In VS Code, "Tasks: Run Task": check out everything, check out and build, build, open the GUI.
 
 Generated files, never edited by hand:
 
 | Path | Made by | |
 |---|---|---|
-| `.github/workflows/csopencvcpu.yml` | `csopencvcpu_project.py generate-github-workflow` | Edit the recipe, then regenerate |
-| `csorchestratorsdk/` | csorchestrator, at the same command | The release-manifest helpers the CI runs, without installing csorchestrator |
-| `dependencies/` | csorchestrator, at the same command | The manifests and recipes of the releases this project builds on |
-| `_csw/` *(git-ignored)* | a local run of `csopencvcpu_project.py` | Sources, builds, installs, deploy archives; delete it to start clean |
+| `.github/workflows/csopencvcpu.yml` | `generate github` | Edit the recipe, then regenerate |
+| `.github/workflows/csopencvcpu-retry.yml` | the same command | Runs again the jobs GitHub had no runner for |
+| `_csw/` *(git-ignored)* | a local run | Sources, builds, installs, releases; `csorchestrator --recipe csopencvcpu_project.py clean all` deletes it |
 
 Checks and tests:
 
@@ -54,7 +59,7 @@ branch: `copier update --defaults`.
 
 `./open-code.sh [filter]` (Windows: `.\open-code.ps1 [filter]`) opens VS Code with the venv active. When the project has
 C++ sources of its own (a `CMakeLists.txt` and a `csCMakeProjectSetup.json`), it attaches the window to one of their
-builds, made by a local run of the recipe (`python csopencvcpu_project.py`); before the first build it opens a
+builds, made by a local run of the recipe (`csorchestrator --recipe csopencvcpu_project.py run`); before the first build it opens a
 Python-only window. Without C++ sources it opens the folder.
 The filter is a part of the build folder name or of the compiler (`gcc`, `clang`, `msvc`, `clang-cl`),
 needed when there are several builds.
@@ -181,7 +186,8 @@ for the projects that take `opencv`; the `-dev` packages are for the build of Op
 compare the two lists with what the libraries need: `readelf -d lib/*.so | grep NEEDED`.
 
 JPEG on Windows: OpenCV builds its own libjpeg-turbo, whose fast (SIMD) code needs the assembler NASM. GitHub's runner for
-Visual Studio 2026 has it, the one for 2022 does not: the MSVC 2022 package reads and writes the same JPEG files, slower.
+Visual Studio 2026 has it, the one for 2022 does not: the packages of 2022 (MSVC and clang-cl) read and write the same JPEG
+files, slower.
 The other platforms are not affected: Ubuntu uses the system's libjpeg-turbo, macOS needs no NASM.
 
 ---
