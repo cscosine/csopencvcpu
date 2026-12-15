@@ -110,27 +110,35 @@ jobs:
           - variant: csv1-macos-macos15-arm64-generic-appleclang-default-ninjamulticonfig
             runner: macos-15
             multi_config: true
+            system_packages: "true"
           - variant: csv1-macos-macos15-arm64-generic-appleclang-default-xcode
             runner: macos-15
             multi_config: true
+            system_packages: "true"
           - variant: csv1-macos-macos26-arm64-generic-appleclang-default-ninjamulticonfig
             runner: macos-26
             multi_config: true
+            system_packages: "true"
           - variant: csv1-macos-macos26-arm64-generic-appleclang-default-xcode
             runner: macos-26
             multi_config: true
+            system_packages: "true"
           - variant: csv1-windows-v10-x64-generic-msvc-default-msvc2022
             runner: windows-2022
             multi_config: true
+            system_packages: "true"
           - variant: csv1-windows-v10-x64-generic-msvc-default-msvc2026
             runner: windows-2025-vs2026
             multi_config: true
+            system_packages: "true"
           - variant: csv1-windows-v10-x64-generic-msvcclang-default-msvc2022
             runner: windows-2022
             multi_config: true
+            system_packages: "true"
           - variant: csv1-windows-v10-x64-generic-msvcclang-default-msvc2026
             runner: windows-2025-vs2026
             multi_config: true
+            system_packages: "true"
     steps:
       - name: Checkout csCMake (v1.4.0-rc3)
         uses: actions/checkout@v6
@@ -194,8 +202,7 @@ jobs:
               }
             }
         run: "csorchestrator-ci provide --variant ${{ matrix.variant }} --workspace _csw"
-      - name: Install system packages
-        if: "${{ matrix.system_packages }}"
+      - name: Install what the builds need of the system
         shell: bash
         run: "csorchestrator-ci system --variant ${{ matrix.variant }} --workspace _csw --apt ${{ matrix.apt }}"
       - name: "opencv: configure (multi-config)"

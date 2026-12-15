@@ -19,7 +19,7 @@ def test_the_consumers_have_what_the_libraries_load_and_nothing_to_build() -> No
     (opencv,) = create_recipe().published
     for variant in cscmake.default_variants():
         assert variant.platform is not None
-        names = {p.name for p in needed_by(opencv.system, variant.platform, "opencv")}
+        names = {p.name for p in needed_by(opencv.system, variant.platform, "opencv").apt}
         assert not names & set(BUILD_PACKAGES) and not any(n.endswith("-dev") for n in names)
         ubuntu = variant.platform.os_version in RUNTIME_PACKAGES_OF
         assert any(n.startswith("libavformat") for n in names) is ubuntu
