@@ -180,6 +180,10 @@ On Ubuntu OpenCV uses libraries of the system (FFmpeg, GStreamer, GTK 3, TBB, th
 for the projects that take `opencv`; the `-dev` packages are for the build of OpenCV only. With a new OpenCV or a new Ubuntu,
 compare the two lists with what the libraries need: `readelf -d lib/*.so | grep NEEDED`.
 
+JPEG on Windows: OpenCV builds its own libjpeg-turbo, whose fast (SIMD) code needs the assembler NASM. GitHub's runner for
+Visual Studio 2026 has it, the one for 2022 does not: the MSVC 2022 package reads and writes the same JPEG files, slower.
+The other platforms are not affected: Ubuntu uses the system's libjpeg-turbo, macOS needs no NASM.
+
 ---
 
 ## License
