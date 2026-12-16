@@ -2,18 +2,11 @@
 """OpenCV 5 for the CPU (with opencv_contrib) on csorchestrator 1.0, built for every platform against the eigen3 of
 third_party_base_libs, released as the package ``opencv``.
 
-    csorchestrator --recipe csopencvcpu_project.py describe
-    csorchestrator --recipe csopencvcpu_project.py generate github
+    csorchestrator describe
+    csorchestrator generate github
 """
 
-from csorchestrator.api.project import Project, standard_profiles
-from csorchestrator.api.recipe import Recipe
-from csorchestrator.backends.github_workflow import FromGit, Triggers
-from csorchestrator.domain.package import Use
-from csorchestrator.domain.platform import OsVersion
-from csorchestrator.domain.system import On
-from csorchestrator.toolbox import cscmake
-from csorchestrator.toolbox.cscmake import DEBUG, RELEASE, CsCMake
+from csorchestrator.api import DEBUG, RELEASE, CsCMake, On, OsVersion, Project, Recipe, Triggers, Use, cscmake
 
 GIT = "https://github.com/cscosine"
 OPENCV = "5.1.0"
@@ -106,8 +99,6 @@ def create_recipe() -> Recipe:
 
     opencv.publish(version=OPENCV)  # OpenCV's version file has a name of its own
     return p.recipe(
-        profiles=standard_profiles(),
         # Monday 02:00 CET: after third_party_base_libs (01:15), before csfoundation (04:35)
         triggers=Triggers(branches=("main",), schedule="0 1 * * 1"),
-        csorchestrator=FromGit("next"),
     )
