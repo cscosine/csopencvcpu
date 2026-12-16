@@ -15,8 +15,8 @@ VERSION = f"{OPENCV}-cpu.7"
 candidate, ``v<VERSION>`` publishes the last one as the final."""
 CSCMAKE_REF = "v1.4.0"
 """The first csCMake with csCMake in ``<workspace>/src/csCMake`` (its ``src`` layouts)."""
-OPENCV_REF = "feature/csorchestrator-1.0"
-"""The fork's branch ``cpu`` on csCMake's ``src`` layout, until the move to 1.0 is merged."""
+OPENCV_REF = "cpu"
+"""The fork's branch of this variant."""
 CONTRIB_REF = "cpu"
 """The fork of the extra modules: read by opencv's build, no presets of its own."""
 
@@ -84,7 +84,7 @@ RUNTIME_PACKAGES_OF = {
 def create_recipe() -> Recipe:
     p = Project("csopencvcpu", variants=cscmake.default_variants(), git=GIT, depth=1, version=VERSION)
     p.repo("csCMake", ref=CSCMAKE_REF)
-    tpl = p.provider("third_party_base_libs", version="0.2.0-rc1")
+    tpl = p.provider("third_party_base_libs", version="0.2.0-rc2")
 
     contrib = p.repo("opencv_contrib", ref=CONTRIB_REF)
     opencv = p.repo("opencv", ref=OPENCV_REF).build(CsCMake(DEBUG, RELEASE))
