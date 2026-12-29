@@ -87,7 +87,7 @@ select = [
 ]
 ```
 
-`csorchestrator --recipe csopencvcpu_project.py run -p configure --variant gcc`: OpenCV's summary says the modules and the
+`csorchestrator --recipe csopencvcpu_project.py run -p configure --compiler gcc`: OpenCV's summary says the modules and the
 libraries it found. Without all of `BUILD_PACKAGES` installed, it finds less than GitHub's builds do.
 
 ---
